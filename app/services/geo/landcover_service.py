@@ -12,6 +12,8 @@ import math
 
 import rasterio
 
+from app.services.geo_cache_service import get_cached_provider_value
+
 _BASE_URL = (
     "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/"
     "v200/2021/map"
@@ -56,6 +58,16 @@ def get_surface_type(latitude: float, longitude: float) -> str | None:
     Returns None if the coordinate falls outside the dataset's coverage,
     or if the pixel could not be read (e.g. network failure, no-data pixel).
     """
+    return get_cached_provider_value(
+        "esa-worldcover-surface",
+        latitude,
+        longitude,
+        str,
+        lambda: _fetch_surface_type(latitude, longitude),
+    )
+
+
+def _fetch_surface_type(latitude: float, longitude: float) -> str | None:
     if not (_MIN_LAT <= latitude <= _MAX_LAT):
         return None
 

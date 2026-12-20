@@ -1,5 +1,6 @@
 # Virtual environment
 .venv/
+.cache/
 
 # Python cache
 __pycache__/

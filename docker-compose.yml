@@ -1,8 +1,35 @@
 services:
-  app:
-    build: .
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
     ports:
-      - "8000:8000"
+      - "8000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - earthguessr
+
+  backend:
+    build: .
+    expose:
+      - "8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      IMAGE_STORAGE_DIR: /data/orbit-images
+    volumes:
+      - orbit_images:/data/orbit-images
+    depends_on:
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
@@ -10,3 +37,50 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    networks:
+      - earthguessr
+
+  redis:
+    image: redis:7-alpine
+    command:
+      [
+        "redis-server",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "volatile-lru",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+      ]
+    expose:
+      - "6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - earthguessr
+
+  redis_commander:
+    image: rediscommander/redis-commander:latest
+    ports:
+      - "8081:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - earthguessr
+
+volumes:
+  orbit_images:
+
+networks:
+  earthguessr:
+    driver: bridge
