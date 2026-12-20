@@ -10,3 +10,4 @@ global-land-mask
 pycountry-convert
 rasterio
 httpx<0.28
+redis>=5,<7

@@ -4,12 +4,23 @@ from typing import Final
 
 import requests
 
+from app.services.geo_cache_service import get_cached_provider_value
 
 ELEVATION_URL: Final = "https://api.open-meteo.com/v1/elevation"
 
 
 def get_elevation_m(latitude: float, longitude: float) -> int | None:
     """Return terrain elevation in metres, or None when the API is unavailable."""
+    return get_cached_provider_value(
+        "open-meteo-elevation",
+        latitude,
+        longitude,
+        int,
+        lambda: _fetch_elevation_m(latitude, longitude),
+    )
+
+
+def _fetch_elevation_m(latitude: float, longitude: float) -> int | None:
     try:
         response = requests.get(
             ELEVATION_URL,

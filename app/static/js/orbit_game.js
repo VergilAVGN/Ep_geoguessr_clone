@@ -165,7 +165,7 @@
             .join('');
     }
 
-    async function loadRandomImage() {
+    async function loadRandomImage({ usePreparedRound = false } = {}) {
         if (isLoadingImage || gameFinished) {
             return;
         }
@@ -189,7 +189,9 @@
         stopRoundTimer({ persistElapsed: true });
 
         try {
-            const payload = await OrbitImagery.fetchRandomImage();
+            const payload = await OrbitImagery.fetchRandomImage(
+                usePreparedRound ? activeGameId : undefined,
+            );
 
             if (currentImageObjectUrl) {
                 URL.revokeObjectURL(currentImageObjectUrl);
@@ -230,7 +232,7 @@
                 handleGuess(coords);
             },
             onNextRound() {
-                loadRandomImage();
+                loadRandomImage({ usePreparedRound: true });
             },
         });
 

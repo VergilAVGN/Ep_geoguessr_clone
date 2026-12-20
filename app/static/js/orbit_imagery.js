@@ -24,8 +24,12 @@
      * Request a random orbit image with metadata from the backend.
      * @returns {Promise<OrbitImagePayload>}
      */
-    async function fetchRandomImage() {
-        const response = await fetch(`${RANDOM_IMAGE_ENDPOINT}?format=json`);
+    async function fetchRandomImage(gameId) {
+        const params = new URLSearchParams({ format: 'json' });
+        if (gameId) {
+            params.set('game_id', gameId);
+        }
+        const response = await fetch(`${RANDOM_IMAGE_ENDPOINT}?${params}`);
 
         if (!response.ok) {
             let message = `Failed to fetch orbit image (${response.status})`;

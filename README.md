@@ -22,7 +22,9 @@ EarthGuessr asks the player to identify a location from a real satellite image. 
 - Scan metadata: satellite, acquisition date, continent, ESA WorldCover surface class, elevation, approximate distance to coast, and hemisphere.
 - NASA acquisition dates are resolved through the Earthdata CMR Atom XML API before requesting the image from GIBS WMS.
 - Final results overlay with every guess, correct position, distance, score, and star rating.
-- Docker support and a health-check endpoint.
+- Redis caching for elevation and land-cover provider responses, with a six-hour TTL.
+- Background preparation of the remaining Orbit rounds; round metadata is stored in Redis and JPEG files in a named Docker volume.
+- Docker Compose services for the Nginx frontend, FastAPI backend, and Redis, with health checks.
 
 ## Technology
 
@@ -34,7 +36,7 @@ EarthGuessr asks the player to identify a location from a real satellite image. 
 | Satellite imagery | NASA GIBS WMS |
 | Geographic data | Open-Meteo, Nominatim, ESA WorldCover, global-land-mask |
 | Image handling | Pillow, Rasterio |
-| Deployment | Docker and Docker Compose |
+| Deployment | Nginx, Docker Compose, Redis, Redis Commander |
 
 ## Quick start
 
@@ -46,11 +48,15 @@ docker compose up --build
 
 Open [http://localhost:8000](http://localhost:8000).
 
+Open Redis Commander at [http://localhost:8081](http://localhost:8081). It is preconfigured to connect to the Compose Redis service.
+
 Stop the application with:
 
 ```bash
 docker compose down
 ```
+
+The named image-cache volume is kept when containers are stopped. Remove it with `docker compose down -v`.
 
 ### Local Python setup
 
@@ -65,10 +71,13 @@ uvicorn app.main:app --reload
 
 Open [http://localhost:8000](http://localhost:8000).
 
+For provider caching and background round preparation in a local Python run, set `REDIS_URL` to a running Redis instance. Without Redis, provider calls run uncached and missing rounds are fetched on demand.
+
 ## How Orbit Game works
 
 1. The server selects a random point on land and chooses one satellite layer.
 2. It queries the NASA Earthdata CMR API for the latest acquisition date using an Atom XML response, then requests the image from NASA GIBS WMS for that date.
+   After the first round starts, the backend prepares the remaining four rounds sequentially in the background. Redis holds per-game round metadata and image references; JPEG files are stored in the shared named volume. If a round is not ready when requested, the backend waits briefly and then fetches it on demand.
 3. The player places a marker on the world map and submits a guess.
 4. The backend calculates the distance to the correct position and awards points.
 5. After five rounds, the game displays a detailed results overlay.
@@ -94,7 +103,7 @@ The Scan panel intentionally does not expose the answer coordinates. It shows co
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /api/orbit/random` | Fetch a random satellite image and its metadata. |
+| `GET /api/orbit/random` | Fetch a random satellite image and its metadata. Pass `game_id` to consume a prepared round. |
 | `POST /api/orbit/start` | Start or continue an Orbit Game round. |
 | `POST /api/orbit/guess` | Submit a coordinate guess. |
 | `GET /api/orbit/hint/{id}` | Get the Circle Hint. |
@@ -118,8 +127,11 @@ app/
 │   └── geo/                 # elevation, coast, continent, and land-cover providers
 ├── static/                  # CSS and JavaScript
 └── templates/               # Jinja2 pages and partials
+frontend/                     # Nginx image and reverse-proxy configuration
 tests/                       # API and hint unit tests
 ```
+
+The Compose network publishes the Nginx frontend on port 8000 and Redis Commander on port 8081. The Redis server itself is internal-only and uses a 256 MiB memory limit with `volatile-lru`; provider cache entries and prepared-round keys expire after six hours. The versioned geo-cache namespace should be bumped when provider or hint logic changes. JPEG files older than six hours are removed hourly.
 
 ## Screenshots
 
